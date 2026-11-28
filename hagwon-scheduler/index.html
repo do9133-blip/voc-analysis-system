@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>학원 시간표 플래너</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: 왼쪽은 조건 입력(요일별 가능시간·학원·반), 오른쪽은 모눈종이 위 주간 시간표와 추천안 비교 */
+:root {
+  --paper: #f5f7fb;
+  --card: #ffffff;
+  --ink: #1a2132;
+  --muted: #5b6580;
+  --line: #dde3ee;
+  --grid: #edf0f6;
+  --accent: #2646c7;
+  --accent-soft: #e6ebfb;
+  --warn: #a64a12;
+  --warn-soft: #fbeee4;
+  --ok: #1d7448;
+  --hatch: rgba(91, 101, 128, .10);
+  --blk-s: 72%;
+  --blk-l: 87%;
+  --blk-ink: #1a2132;
+  --font-display: "Do Hyeon", "IBM Plex Sans KR", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --hour: 52px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0f131c; --card: #161b27; --ink: #e5e9f3; --muted: #97a0b7; --line: #283043; --grid: #1a2030;
+    --accent: #8099ff; --accent-soft: #1e2847; --warn: #f0a070; --warn-soft: #3a2518; --ok: #6fd3a0;
+    --hatch: rgba(151, 160, 183, .08); --blk-s: 38%; --blk-l: 30%; --blk-ink: #eef1f8; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0f131c; --card: #161b27; --ink: #e5e9f3; --muted: #97a0b7; --line: #283043; --grid: #1a2030;
+  --accent: #8099ff; --accent-soft: #1e2847; --warn: #f0a070; --warn-soft: #3a2518; --ok: #6fd3a0;
+  --hatch: rgba(151, 160, 183, .08); --blk-s: 38%; --blk-l: 30%; --blk-ink: #eef1f8; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+}
+.wrap {
+  max-width: 1320px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 48px;
+}
+header.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 24px; margin-bottom: 18px; }
+header.top h1 { font-family: var(--font-display); font-weight: 400; font-size: 34px; line-height: 1.1; margin: 0; letter-spacing: -.01em; }
+header.top p { margin: 4px 0 0; color: var(--muted); max-width: 60ch; }
+.layout { display: grid; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.panel > h2, .sec-h { font-family: var(--font-display); font-weight: 400; font-size: 20px; margin: 0; }
+.sec { padding: 16px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
+.sec:last-child { border-bottom: 0; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+label.lbl { font-size: 12px; color: var(--muted); letter-spacing: .02em; }
+input, select, textarea, button { font: inherit; color: inherit; }
+input[type="text"], input[type="number"], input[type="time"], select, textarea {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0;
+}
+input[type="time"], .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button { cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: var(--card); padding: 5px 10px; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--card); border-color: var(--accent); font-weight: 600; }
+button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 6px; }
+button.ghost:hover { color: var(--warn); border-color: transparent; }
+button.add { border-style: dashed; color: var(--accent); background: transparent; }
+
+/* 요일별 가능 시간 */
+.days { display: grid; gap: 6px; }
+.dayrow { display: grid; grid-template-columns: 52px 1fr auto 1fr; align-items: center; gap: 6px; }
+.dayrow .dn { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.dayrow.off input[type="time"] { opacity: .4; }
+.dayrow .tilde { color: var(--muted); }
+.we { color: var(--warn); }
+
+.prefs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
+.prefs .f { display: grid; gap: 3px; }
+
+/* 학원 카드 */
+.acads { display: grid; gap: 12px; }
+.acad { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.acad-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px; background: hsl(var(--h) var(--blk-s) var(--blk-l) / .45); }
+.swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--card); background: hsl(var(--h) 65% 55%); padding: 0; box-shadow: 0 0 0 1px var(--line); }
+.acad-head input.name { font-weight: 600; background: var(--card); width: 100%; }
+.acad-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px 0; }
+.acad-meta .f { display: flex; align-items: center; gap: 5px; }
+.acad-meta input[type="number"] { width: 64px; }
+.opts { display: grid; gap: 8px; padding: 10px; }
+.opt { border: 1px solid var(--line); border-radius: 6px; padding: 8px; display: grid; gap: 6px; background: var(--paper); }
+.opt-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.opt-head input { background: var(--card); }
+.opt-head select { background: var(--card); }
+.sess { display: grid; grid-template-columns: 56px 1fr auto 1fr auto; gap: 5px; align-items: center; }
+.sess select, .sess input { background: var(--card); }
+.opt .row-actions { display: flex; justify-content: space-between; }
+
+.io textarea { width: 100%; min-height: 90px; font-family: var(--font-mono); font-size: 12px; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 결과 */
+.result-head { padding: 16px 16px 0; display: grid; gap: 12px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tab { display: grid; gap: 0; text-align: left; padding: 6px 12px; border-radius: 8px; }
+.tab b { font-weight: 600; }
+.tab small { color: var(--muted); font-family: var(--font-mono); font-size: 11px; }
+.tab[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+.stat .k { font-size: 12px; color: var(--muted); }
+.stat .v { font-family: var(--font-display); font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat.bad .v { color: var(--warn); }
+.alert { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); display: grid; gap: 4px; }
+.alert ul { margin: 0; padding-left: 18px; }
+.okline { color: var(--ok); margin: 0; font-weight: 500; }
+
+.tt-scroll { overflow-x: auto; padding: 14px 16px 16px; }
+.tt { display: grid; grid-template-columns: 46px repeat(7, minmax(84px, 1fr)); min-width: 680px; }
+.tt .dh { text-align: center; font-weight: 600; padding: 6px 0; border-bottom: 1px solid var(--line); position: relative; }
+.tt .dh small { display: block; font-weight: 400; color: var(--muted); font-family: var(--font-mono); font-size: 10.5px; }
+.tt .dh.off { color: var(--muted); }
+.axis { position: relative; }
+.axis span { position: absolute; right: 6px; transform: translateY(-50%); font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.col { position: relative; border-left: 1px solid var(--line);
+  background-image: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px calc(var(--hour) / 2), var(--grid) calc(var(--hour) / 2) calc(var(--hour) / 2 + 1px), transparent calc(var(--hour) / 2 + 1px) var(--hour)); }
+.col:last-child { border-right: 1px solid var(--line); }
+.blocked { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, var(--hatch) 0 6px, transparent 6px 12px); }
+.blocked span { position: absolute; left: 0; right: 0; text-align: center; font-size: 11px; color: var(--muted); bottom: 4px; }
+.blk { position: absolute; left: 4px; right: 4px; border-radius: 6px; padding: 4px 6px; overflow: hidden;
+  background: hsl(var(--h) var(--blk-s) var(--blk-l)); color: var(--blk-ink); border-left: 4px solid hsl(var(--h) 65% 50%); font-size: 12px; line-height: 1.3; }
+.blk b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blk .t { font-family: var(--font-mono); font-size: 10.5px; opacity: .8; }
+.blk .o { font-size: 11px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gap { position: absolute; left: 8px; right: 8px; display: flex; align-items: center; justify-content: center; font-size: 10.5px; color: var(--warn); border-left: 2px dotted var(--warn); margin-left: 6px; }
+.travel { position: absolute; left: 50%; width: 0; border-left: 2px dotted var(--muted); }
+
+.picks { padding: 0 16px 16px; display: grid; gap: 6px; }
+.pick { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.pick .dot { width: 10px; height: 10px; border-radius: 50%; background: hsl(var(--h) 65% 52%); }
+.pick .when { color: var(--muted); font-family: var(--font-mono); font-size: 12px; }
+.pick.skip { border-style: dashed; }
+.pick .st { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.pick.skip .st { background: var(--warn-soft); color: var(--warn); }
+.empty { padding: 32px 16px; color: var(--muted); text-align: center; }
+.sample-tag { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .blk { transition: top .2s, height .2s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>학원 시간표 플래너</h1>
+      <p>요일별로 갈 수 있는 시간과 학원마다 열리는 반을 넣으면, 겹치지 않고 이동 시간까지 맞춘 주간 코스를 골라 드려요.</p>
+    </div>
+    <span class="sample-tag" id="sampleTag" hidden>예시 데이터로 시작했어요. 실제 학원 정보로 바꿔 주세요</span>
+  </header>
+
+  <div class="layout">
+    <aside class="panel" id="editor"></aside>
+    <main class="panel" id="result"></main>
+  </div>
+</div>
+
+<script>
+(function () {
+  const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
+  const HUES = [222, 350, 148, 36, 275, 190, 12, 95, 315, 60];
+  const KEY = 'hagwon-scheduler-v1';
+  const MODES = [['normal', '보통'], ['pref', '선호'], ['fixed', '확정'], ['exclude', '제외']];
+  const WEIGHTS = [[0, '상관없음'], [1, '조금'], [2, '보통'], [3, '중요']];
+
+  const toMin = t => { if (!t) return 0; const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+  const toHM = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const dur = m => { const h = Math.floor(m / 60), r = m % 60; return h ? (r ? `${h}시간 ${r}분` : `${h}시간`) : `${r}분`; };
+  const uid = () => Math.random().toString(36).slice(2, 9);
+
+  function sampleState() {
+    const s = (day, start, end) => ({ day, start, end });
+    const opt = (label, sessions, mode = 'normal') => ({ id: uid(), label, mode, sessions });
+    return {
+      sample: true,
+      settings: {
+        days: [
+          { on: true, start: '15:30', end: '21:30' },
+          { on: true, start: '16:20', end: '21:30' },
+          { on: true, start: '14:40', end: '21:30' },
+          { on: true, start: '15:30', end: '21:30' },
+          { on: true, start: '15:30', end: '21:30' },
+          { on: true, start: '09:00', end: '18:00' },
+          { on: true, start: '10:00', end: '17:00' }
+        ],
+        prefEnd: '20:00',
+        weights: { gap: 2, late: 2, days: 1, weekend: 1 }
+      },
+      academies: [
+        { id: uid(), name: '수학 학원', hue: 222, required: true, travel: 10, options: [
+          opt('월수반', [s(0, '17:00', '19:00'), s(2, '17:00', '19:00')]),
+          opt('화목반', [s(1, '18:00', '20:00'), s(3, '18:00', '20:00')]),
+          opt('주말반', [s(5, '10:00', '13:00'), s(6, '14:00', '16:00')])
+        ] },
+        { id: uid(), name: '영어 학원', hue: 350, required: true, travel: 15, options: [
+          opt('월수금 초급', [s(0, '16:00', '17:00'), s(2, '16:00', '17:00'), s(4, '16:00', '17:00')]),
+          opt('화목 심화', [s(1, '19:00', '21:00'), s(3, '19:00', '21:00')]),
+          opt('토요 집중', [s(5, '13:30', '16:30')])
+        ] },
+        { id: uid(), name: '태권도', hue: 148, required: true, travel: 5, options: [
+          opt('A부 (월수금)', [s(0, '15:40', '16:30'), s(2, '15:00', '15:50'), s(4, '15:40', '16:30')]),
+          opt('B부 (화목)', [s(1, '17:30', '18:30'), s(3, '17:30', '18:30')])
+        ] },
+        { id: uid(), name: '피아노', hue: 36, required: true, travel: 5, options: [
+          opt('화요일', [s(1, '16:30', '17:20')]),
+          opt('목요일', [s(3, '16:30', '17:20')]),
+          opt('금요일', [s(4, '17:30', '18:20')])
+        ] },
+        { id: uid(), name: '과학 실험', hue: 275, required: false, travel: 20, options: [
+          opt('토 오전', [s(5, '09:30', '11:30')]),
+          opt('일 오후', [s(6, '13:00', '15:00')])
+        ] }
+      ]
+    };
+  }
+
+  let state;
+  try { state = JSON.parse(localStorage.getItem(KEY)); } catch (e) { state = null; }
+  if (!valid(state)) state = sampleState();
+  let selected = 0;
+
+  function valid(s) { return s && s.settings && Array.isArray(s.settings.days) && s.settings.days.length === 7 && Array.isArray(s.academies); }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function markEdited() { if (state.sample) { state.sample = false; } save(); }
+
+  // ---------- DOM helper ----------
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    if (props) for (const [k, v] of Object.entries(props)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'style') el.setAttribute('style', v);
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k === 'value') el.value = v;
+      else if (k === 'checked') el.checked = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(c));
+    return el;
+  }
+  const sel = (id, opts, value, onchange, cls) => h('select', { id, class: cls, onchange: e => onchange(e.target.value) },
+    opts.map(([v, t]) => h('option', { value: v, selected: String(v) === String(value) }, t)));
+  const time = (id, value, onchange) => h('input', { type: 'time', id, value, step: 300, onchange: e => onchange(e.target.value) });
+
+  let solveTimer;
+  function changed(structural) {
+    markEdited();
+    if (structural) renderEditor();
+    clearTimeout(solveTimer);
+    solveTimer = setTimeout(() => { selected = 0; renderResult(); }, 120);
+  }
+
+  // ---------- Editor ----------
+  function renderEditor() {
+    const S = state.settings;
+    const ed = document.getElementById('editor');
+    document.getElementById('sampleTag').hidden = !state.sample;
+
+    const dayRows = S.days.map((d, i) => h('div', { class: 'dayrow' + (d.on ? '' : ' off') },
+      h('label', { class: 'dn' + (i >= 5 ? ' we' : ''), for: 'day-on-' + i },
+        h('input', { type: 'checkbox', id: 'day-on-' + i, checked: d.on, onchange: e => { d.on = e.target.checked; changed(true); } }), DAYS[i]),
+      time('day-s-' + i, d.start, v => { d.start = v; changed(); }),
+      h('span', { class: 'tilde' }, '~'),
+      time('day-e-' + i, d.end, v => { d.end = v; changed(); })
+    ));
+
+    const W = S.weights;
+    const wsel = (key, label) => h('div', { class: 'f' }, h('label', { class: 'lbl', for: 'w-' + key }, label),
+      sel('w-' + key, WEIGHTS, W[key], v => { W[key] = +v; changed(); }));
+
+    ed.replaceChildren(
+      h('section', { class: 'sec' },
+        h('div', { class: 'sec-head' }, h('h2', { class: 'sec-h' }, '요일별 가능 시간')),
+        h('p', { class: 'hint' }, '하교 후 출발할 수 있는 시각부터 귀가해야 하는 시각까지. 안 가는 요일은 체크를 끄세요.'),
+        h('div', { class: 'days' }, dayRows)
+      ),
+      h('section', { class: 'sec' },
+        h('div', { class: 'sec-head' }, h('h2', { class: 'sec-h' }, '무엇을 우선할까요')),
+        h('div', { class: 'prefs' },
+          h('div', { class: 'f' }, h('label', { class: 'lbl', for: 'prefEnd' }, '이 시각 전에 끝나면 좋아요'),
+            time('prefEnd', S.prefEnd, v => { S.prefEnd = v; changed(); })),
+          wsel('late', '늦게 끝나지 않기'),
+          wsel('gap', '중간 대기 시간 줄이기'),
+          wsel('days', '쉬는 요일 만들기'),
+          wsel('weekend', '주말은 가볍게')
+        )
+      ),
+      h('section', { class: 'sec' },
+        h('div', { class: 'sec-head' }, h('h2', { class: 'sec-h' }, '학원과 반'), h('span', { class: 'hint' }, state.academies.length + '곳')),
+        h('p', { class: 'hint' }, '학원마다 고를 수 있는 반(시간대 묶음)을 넣으세요. 반 하나에 여러 요일을 넣을 수 있어요. 이동 시간은 이전 장소에서 그 학원까지 걸리는 시간입니다.'),
+        h('div', { class: 'acads' }, state.academies.map(academyCard)),
+        h('button', { class: 'add', id: 'add-acad', onclick: addAcademy }, '+ 학원 추가')
+      ),
+      ioSection()
+    );
+  }
+
+  function addAcademy() {
+    const used = state.academies.map(a => a.hue);
+    const hue = HUES.find(x => !used.includes(x)) ?? HUES[state.academies.length % HUES.length];
+    state.academies.push({ id: uid(), name: '새 학원', hue, required: true, travel: 10,
+      options: [{ id: uid(), label: '반 1', mode: 'normal', sessions: [{ day: 0, start: '17:00', end: '18:00' }] }] });
+    changed(true);
+    const inp = document.getElementById('name-' + state.academies.at(-1).id);
+    if (inp) { inp.focus(); inp.select(); }
+  }
+
+  function academyCard(a) {
+    const remove = () => { state.academies = state.academies.filter(x => x !== a); changed(true); };
+    return h('div', { class: 'acad', style: `--h:${a.hue}` },
+      h('div', { class: 'acad-head' },
+        h('button', { class: 'swatch', title: '색 바꾸기', 'aria-label': a.name + ' 색 바꾸기', id: 'hue-' + a.id,
+          onclick: () => { a.hue = HUES[(HUES.indexOf(a.hue) + 1) % HUES.length]; changed(true); } }),
+        h('input', { type: 'text', class: 'name', id: 'name-' + a.id, value: a.name, 'aria-label': '학원 이름',
+          oninput: e => { a.name = e.target.value; changed(); } }),
+        h('button', { class: 'ghost', id: 'del-' + a.id, onclick: remove, 'aria-label': a.name + ' 삭제' }, '삭제')
+      ),
+      h('div', { class: 'acad-meta' },
+        h('div', { class: 'f' }, sel('req-' + a.id, [['1', '꼭 다녀야 함'], ['0', '가능하면']], a.required ? '1' : '0', v => { a.required = v === '1'; changed(); })),
+        h('div', { class: 'f' }, h('label', { class: 'lbl', for: 'tr-' + a.id }, '이동'),
+          h('input', { type: 'number', id: 'tr-' + a.id, min: 0, max: 120, step: 5, value: a.travel,
+            oninput: e => { a.travel = Math.max(0, +e.target.value || 0); changed(); } }), h('span', { class: 'lbl' }, '분'))
+      ),
+      h('div', { class: 'opts' },
+        a.options.map(o => optionBox(a, o)),
+        h('button', { class: 'add', id: 'addopt-' + a.id, onclick: () => {
+          const last = a.options.at(-1);
+          a.options.push({ id: uid(), label: '반 ' + (a.options.length + 1), mode: 'normal',
+            sessions: last ? last.sessions.map(x => ({ ...x })) : [{ day: 0, start: '17:00', end: '18:00' }] });
+          changed(true);
+        } }, '+ 반 추가')
+      )
+    );
+  }
+
+  function optionBox(a, o) {
+    return h('div', { class: 'opt' },
+      h('div', { class: 'opt-head' },
+        h('input', { type: 'text', id: 'ol-' + o.id, value: o.label, 'aria-label': '반 이름', oninput: e => { o.label = e.target.value; changed(); } }),
+        sel('om-' + o.id, MODES, o.mode, v => { o.mode = v; changed(); }),
+        h('button', { class: 'ghost', id: 'od-' + o.id, 'aria-label': o.label + ' 삭제',
+          onclick: () => { a.options = a.options.filter(x => x !== o); changed(true); } }, '×')
+      ),
+      o.sessions.map((s, i) => h('div', { class: 'sess' },
+        sel(`sd-${o.id}-${i}`, DAYS.map((d, k) => [k, d]), s.day, v => { s.day = +v; changed(); }),
+        time(`ss-${o.id}-${i}`, s.start, v => { s.start = v; changed(); }),
+        h('span', { class: 'tilde' }, '~'),
+        time(`se-${o.id}-${i}`, s.end, v => { s.end = v; changed(); }),
+        h('button', { class: 'ghost', id: `sx-${o.id}-${i}`, 'aria-label': '시간 삭제',
+          onclick: () => { o.sessions.splice(i, 1); changed(true); } }, '×')
+      )),
+      h('div', { class: 'row-actions' },
+        h('button', { class: 'add', id: 'addsess-' + o.id, onclick: () => {
+          const last = o.sessions.at(-1) || { day: -1, start: '17:00', end: '18:00' };
+          o.sessions.push({ day: Math.min(6, last.day + 1), start: last.start, end: last.end }); changed(true);
+        } }, '+ 요일 추가')
+      )
+    );
+  }
+
+  function ioSection() {
+    const ta = h('textarea', { id: 'io', placeholder: '여기에 내보낸 데이터를 붙여 넣고 [불러오기]를 누르세요', 'aria-label': '데이터' });
+    const msg = h('p', { class: 'hint', id: 'io-msg' });
+    return h('section', { class: 'sec io' },
+      h('div', { class: 'sec-head' }, h('h2', { class: 'sec-h' }, '저장과 공유')),
+      h('p', { class: 'hint' }, '입력한 내용은 이 브라우저에 자동 저장돼요. 다른 기기로 옮기려면 내보낸 텍스트를 복사해 두세요.'),
+      ta,
+      h('div', { class: 'btnrow' },
+        h('button', { id: 'btn-export', onclick: async () => {
+          ta.value = JSON.stringify(state);
+          try { await navigator.clipboard.writeText(ta.value); msg.textContent = '복사했어요.'; }
+          catch (e) { ta.select(); msg.textContent = '텍스트를 선택해 두었어요. 직접 복사하세요.'; }
+        } }, '내보내기'),
+        h('button', { id: 'btn-import', onclick: () => {
+          try { const s = JSON.parse(ta.value); if (!valid(s)) throw 0; state = s; state.sample = false; save(); renderEditor(); selected = 0; renderResult(); }
+          catch (e) { msg.textContent = '형식이 맞지 않아요. [내보내기]로 만든 텍스트 전체를 붙여 넣어 주세요.'; }
+        } }, '불러오기'),
+        h('button', { id: 'btn-reset', onclick: () => { state = sampleState(); save(); renderEditor(); selected = 0; renderResult(); } }, '예시로 되돌리기')
+      ),
+      msg
+    );
+  }
+
+  // ---------- Solver ----------
+  // 학원마다 반 하나(또는 미배치)를 고르는 모든 조합을 백트래킹으로 탐색하고, 점수가 낮은 순으로 상위 안을 남긴다.
+  function solve() {
+    const S = state.settings, W = S.weights, prefEnd = toMin(S.prefEnd);
+    const avail = S.days.map(d => ({ on: d.on, s: toMin(d.start), e: toMin(d.end) }));
+    const list = state.academies.map(a => {
+      let opts = a.options.filter(o => o.mode !== 'exclude').map(o => {
+        const sess = o.sessions.map(x => ({ day: +x.day, s: toMin(x.start), e: toMin(x.end), travel: +a.travel || 0, a, o }));
+        let bad = null;
+        if (!sess.length) bad = '등록된 시간이 없음';
+        for (const x of sess) {
+          const d = avail[x.day];
+          if (x.e <= x.s) { bad = `${DAYS[x.day]} ${toHM(x.s)}~${toHM(x.e)} 시간이 잘못 입력됨`; break; }
+          if (!d.on) { bad = `${DAYS[x.day]}요일은 가지 않는 날로 설정됨`; break; }
+          if (x.s < d.s + x.travel || x.e > d.e) { bad = `${DAYS[x.day]} ${toHM(x.s)}~${toHM(x.e)}이 가능 시간(${toHM(d.s)}~${toHM(d.e)}, 이동 ${x.travel}분 포함) 밖`; break; }
+        }
+        return { o, a, sess, bad };
+      });
+      const fixed = opts.filter(x => x.o.mode === 'fixed');
+      if (fixed.length) opts = fixed;
+      return { a, opts };
+    }).sort((x, y) => x.opts.length - y.opts.length);
+
+    const placed = DAYS.map(() => []);
+    const picks = new Array(list.length).fill(null);
+    const top = []; const K = 5; const LIMIT = 400000;
+    let evals = 0, capped = false;
+    const maxBonus = list.length * 90;
+
+    const hits = (opt) => {
+      for (const s of opt.sess) for (const t of placed[s.day])
+        if (!(s.s >= t.e + s.travel || t.s >= s.e + t.travel)) return [s, t];
+      return null;
+    };
+
+    function score() {
+      let gap = 0, late = 0, days = 0, wk = 0, total = 0, latest = null, bonus = 0, skipPen = 0, skipped = 0, skippedReq = 0;
+      placed.forEach((arr, d) => {
+        if (!arr.length) return;
+        days++;
+        const a2 = arr.slice().sort((x, y) => x.s - y.s);
+        for (let k = 0; k < a2.length; k++) {
+          const x = a2[k]; total += x.e - x.s; if (d >= 5) wk += x.e - x.s;
+          if (k) gap += Math.max(0, x.s - a2[k - 1].e - x.travel);
+        }
+        const end = Math.max(...a2.map(x => x.e));
+        late += Math.max(0, end - prefEnd);
+        if (!latest || end > latest.m) latest = { d, m: end };
+      });
+      picks.forEach((p, i) => {
+        if (!p) { skipped++; if (list[i].a.required) { skippedReq++; skipPen += 100000; } else skipPen += 3000; }
+        else if (p.o.mode === 'pref') bonus += 90;
+      });
+      const sc = gap * W.gap * 0.8 + late * W.late * 1.5 + days * W.days * 45 + wk * W.weekend * 0.4 - bonus + skipPen;
+      return { sc, gap, late, days, wk, total, latest, skipped, skippedReq };
+    }
+
+    function rec(i, skipPen) {
+      if (evals > LIMIT) { capped = true; return; }
+      if (top.length === K && skipPen - maxBonus > top[K - 1].m.sc) return;
+      if (i === list.length) {
+        evals++;
+        const m = score();
+        if (top.length < K || m.sc < top[top.length - 1].m.sc) {
+          top.push({ m, picks: picks.map((p, k) => ({ entry: list[k], opt: p })) });
+          top.sort((x, y) => x.m.sc - y.m.sc);
+          if (top.length > K) top.pop();
+        }
+        return;
+      }
+      for (const opt of list[i].opts) {
+        if (opt.bad || hits(opt)) continue;
+        for (const s of opt.sess) placed[s.day].push(s);
+        picks[i] = opt;
+        rec(i + 1, skipPen);
+        for (const s of opt.sess) placed[s.day].splice(placed[s.day].indexOf(s), 1);
+      }
+      picks[i] = null;
+      rec(i + 1, skipPen + (list[i].a.required ? 100000 : 3000));
+      picks[i] = null;
+    }
+    rec(0, 0);
+    return { top, evals, capped };
+  }
+
+  // 미배치된 학원이 왜 못 들어갔는지 반별로 설명
+  function reasons(entry, plan) {
+    const placedAll = plan.picks.filter(p => p.opt).flatMap(p => p.opt.sess);
+    return entry.opts.map(opt => {
+      if (opt.bad) return `${opt.o.label}: ${opt.bad}`;
+      for (const s of opt.sess) for (const t of placedAll)
+        if (s.day === t.day && !(s.s >= t.e + s.travel || t.s >= s.e + t.travel))
+          return `${opt.o.label}: ${DAYS[s.day]} ${toHM(s.s)}~${toHM(s.e)}이 ${t.a.name}(${toHM(t.s)}~${toHM(t.e)})과 겹치거나 이동 시간이 모자람`;
+      return `${opt.o.label}: 넣을 수는 있지만 다른 조건을 위해 뺐어요`;
+    });
+  }
+
+  // ---------- Result ----------
+  function renderResult() {
+    const box = document.getElementById('result');
+    if (!state.academies.length) {
+      box.replaceChildren(h('div', { class: 'empty' }, '왼쪽에서 학원을 추가하면 여기에 주간 시간표가 나타나요.'));
+      return;
+    }
+    const { top, evals, capped } = solve();
+    if (!top.length) { box.replaceChildren(h('div', { class: 'empty' }, '조건에 맞는 조합을 찾지 못했어요.')); return; }
+    if (selected >= top.length) selected = 0;
+    const plan = top[selected], m = plan.m;
+
+    const tabs = h('div', { class: 'tabs', role: 'tablist' }, top.map((p, i) => h('button', {
+      class: 'tab', role: 'tab', id: 'tab-' + i, 'aria-selected': String(i === selected),
+      onclick: () => { selected = i; renderResult(); }
+    }, h('b', null, i === 0 ? '추천안' : `대안 ${i}`),
+       h('small', null, p.m.skipped ? `미배치 ${p.m.skipped}` : `대기 ${p.m.gap}분 · ${p.m.days}일`))));
+
+    const latestTxt = m.latest ? `${DAYS[m.latest.d]} ${toHM(m.latest.m)}` : '-';
+    const stat = (k, v, bad) => h('div', { class: 'stat' + (bad ? ' bad' : '') }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v));
+    const stats = h('div', { class: 'stats' },
+      stat('주간 수업', dur(m.total)),
+      stat('중간 대기', m.gap ? dur(m.gap) : '없음', m.gap >= 60),
+      stat('가장 늦은 종료', latestTxt, m.late > 0),
+      stat('학원 없는 날', (7 - m.days) + '일'),
+      stat('주말 수업', m.wk ? dur(m.wk) : '없음')
+    );
+
+    const skippedPicks = plan.picks.filter(p => !p.opt);
+    const notes = [];
+    if (skippedPicks.length) {
+      notes.push(h('div', { class: 'alert' },
+        h('b', null, `${skippedPicks.length}곳은 이 안에 넣지 못했어요`),
+        h('ul', null, skippedPicks.map(p => h('li', null, h('b', null, p.entry.a.name), ' — ',
+          reasons(p.entry, plan).join(' / ') || '등록된 반이 없음')))
+      ));
+    } else {
+      notes.push(h('p', { class: 'okline' }, `모든 학원을 겹침 없이 배치했어요. (${evals.toLocaleString()}가지 조합 비교)`));
+    }
+    if (capped) notes.push(h('p', { class: 'hint' }, '조합이 너무 많아 일부만 비교했어요. 확정할 반을 정하면 더 정확해져요.'));
+
+    box.replaceChildren(
+      h('div', { class: 'result-head' },
+        h('div', { class: 'sec-head' }, h('h2', { class: 'sec-h' }, '주간 시간표'), h('span', { class: 'hint' }, '점수가 좋은 순서로 최대 5개 안')),
+        tabs, stats, ...notes),
+      timetable(plan),
+      h('div', { class: 'picks' }, plan.picks.slice().sort((x, y) => state.academies.indexOf(x.entry.a) - state.academies.indexOf(y.entry.a)).map(p => {
+        const a = p.entry.a;
+        if (!p.opt) return h('div', { class: 'pick skip', style: `--h:${a.hue}` }, h('span', { class: 'dot' }),
+          h('div', null, h('b', null, a.name), h('div', { class: 'when' }, a.required ? '꼭 다녀야 하는 학원' : '가능하면 다닐 학원')), h('span', { class: 'st' }, '미배치'));
+        const when = p.opt.sess.slice().sort((x, y) => x.day - y.day || x.s - y.s).map(s => `${DAYS[s.day]} ${toHM(s.s)}-${toHM(s.e)}`).join(', ');
+        return h('div', { class: 'pick', style: `--h:${a.hue}` }, h('span', { class: 'dot' }),
+          h('div', { style: 'min-width:0' }, h('b', null, a.name, ' · ', p.opt.o.label), h('div', { class: 'when' }, when)),
+          h('span', { class: 'st' }, p.opt.o.mode === 'fixed' ? '확정' : p.opt.o.mode === 'pref' ? '선호 반' : '배정'));
+      }))
+    );
+  }
+
+  function timetable(plan) {
+    const S = state.settings;
+    const avail = S.days.map(d => ({ on: d.on, s: toMin(d.start), e: toMin(d.end) }));
+    const sess = plan.picks.filter(p => p.opt).flatMap(p => p.opt.sess);
+    const onDays = avail.filter(d => d.on);
+    let lo = Math.min(...sess.map(s => s.s), ...(onDays.length ? onDays.map(d => d.s) : [15 * 60]));
+    let hi = Math.max(...sess.map(s => s.e), toMin(S.prefEnd), 0);
+    if (!sess.length) hi = Math.max(hi, lo + 4 * 60);
+    lo = Math.floor(lo / 60) * 60; hi = Math.ceil(hi / 60) * 60;
+    const hour = 52, px = m => (m - lo) * hour / 60, height = px(hi);
+
+    const axis = h('div', { class: 'axis', style: `height:${height}px` });
+    for (let t = lo; t <= hi; t += 60) axis.append(h('span', { style: `top:${px(t)}px` }, toHM(t)));
+
+    const heads = [h('div', null)];
+    const cols = [axis];
+    DAYS.forEach((dn, d) => {
+      const a = avail[d];
+      heads.push(h('div', { class: 'dh' + (a.on ? '' : ' off') }, dn, h('small', null, a.on ? `${toHM(a.s)}~` : '쉬는 날')));
+      const col = h('div', { class: 'col', style: `height:${height}px` });
+      if (!a.on) col.append(h('div', { class: 'blocked', style: `top:0;height:${height}px` }));
+      else {
+        if (a.s > lo) col.append(h('div', { class: 'blocked', style: `top:0;height:${px(Math.min(a.s, hi))}px` }, h('span', null, d < 5 ? '학교' : '')));
+        if (a.e < hi) col.append(h('div', { class: 'blocked', style: `top:${px(a.e)}px;height:${height - px(a.e)}px` }));
+      }
+      const day = sess.filter(s => s.day === d).sort((x, y) => x.s - y.s);
+      day.forEach((s, k) => {
+        const prevEnd = k ? day[k - 1].e : (a.on ? a.s : s.s);
+        if (s.travel > 0) {
+          const ts = Math.max(prevEnd, s.s - s.travel);
+          col.append(h('div', { class: 'travel', style: `top:${px(ts)}px;height:${px(s.s) - px(ts)}px`, title: `이동 ${s.travel}분` }));
+        }
+        if (k) {
+          const g = s.s - day[k - 1].e - s.travel;
+          if (g >= 20) col.append(h('div', { class: 'gap', style: `top:${px(day[k - 1].e)}px;height:${px(day[k - 1].e + g) - px(day[k - 1].e)}px` }, `대기 ${g}분`));
+        }
+        const hgt = Math.max(18, px(s.e) - px(s.s) - 2);
+        col.append(h('div', { class: 'blk', style: `--h:${s.a.hue};top:${px(s.s) + 1}px;height:${hgt}px`,
+          title: `${s.a.name} ${s.o.label} ${toHM(s.s)}~${toHM(s.e)}` },
+          h('b', null, s.a.name), h('div', { class: 't' }, `${toHM(s.s)}-${toHM(s.e)}`), hgt > 50 ? h('div', { class: 'o' }, s.o.label) : null));
+      });
+      cols.push(col);
+    });
+    return h('div', { class: 'tt-scroll' }, h('div', { class: 'tt' }, heads, cols));
+  }
+
+  renderEditor();
+  renderResult();
+})();
+</script>
+</body>
+</html>
